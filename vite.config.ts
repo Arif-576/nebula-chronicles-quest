@@ -12,4 +12,8 @@ export default defineConfig({
     // nitro/vite builds from this
     server: { entry: "server" },
   },
+  // On Netlify CI (non-sandbox), Nitro emits a Netlify Function at
+  // .netlify/functions-internal/server and static assets at dist/. The
+  // Lovable sandbox always forces cloudflare-module, so local dev is unaffected.
+  nitro: { preset: "netlify" },
 });

@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+# Nitro's netlify preset writes the SSR function to .netlify/functions-internal
+# and Netlify automatically routes unmatched requests to it. Static client
+# assets in dist/ are served first; anything not on disk falls through to SSR,
+# so OAuth callbacks, /reset-password, refresh-on-deep-link, etc. all work.
+
+[build.environment]
+  NODE_VERSION = "20"
+  SUPABASE_URL = "https://mtyohphyaqjcmpjrsjnz.supabase.co"
+  SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im10eW9ocGh5YXFqY21wanJzam56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyMTkyOTAsImV4cCI6MjA5Njc5NTI5MH0.tXcXkhC7KNcQ5xRe3PLYBAobhk29wjui7oqah9p0kXY"
+  VITE_SUPABASE_URL = "https://mtyohphyaqjcmpjrsjnz.supabase.co"
+  VITE_SUPABASE_PUBLISHABLE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im10eW9ocGh5YXFqY21wanJzam56Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEyMTkyOTAsImV4cCI6MjA5Njc5NTI5MH0.tXcXkhC7KNcQ5xRe3PLYBAobhk29wjui7oqah9p0kXY"
+  VITE_SUPABASE_PROJECT_ID = "mtyohphyaqjcmpjrsjnz"
