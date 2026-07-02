@@ -11,9 +11,5 @@ export default defineConfig({
     // Redirect TanStack Start's bundled server entry to src/server.ts (our SSR error wrapper).
     // nitro/vite builds from this
     server: { entry: "server" },
-    // Emit a static SPA shell (index.html) so hosts without an SSR worker
-    // (e.g. plain Netlify static hosting) can serve every route and hydrate
-    // the app client-side.
-    spa: { enabled: true },
   },
 });
