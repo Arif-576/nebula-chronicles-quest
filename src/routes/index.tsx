@@ -66,7 +66,9 @@ function GameApp() {
         setUserId(null); setProgress(null);
       }
     });
+    let settled = false;
     supabase.auth.getSession().then(({ data }) => {
+      settled = true;
       const s = data.session;
       setAuthed(!!s);
       if (s?.user) {
@@ -76,8 +78,13 @@ function GameApp() {
         setName(display);
         loadProgress(s.user.id).then(setProgress);
       }
-    });
-    return () => { sub.subscription.unsubscribe(); };
+    }).catch(() => { settled = true; setAuthed(false); });
+    // Failsafe: if getSession never resolves (e.g. missing env vars on host),
+    // fall through to the auth screen after 4s instead of hanging on "Connecting…".
+    const timer = setTimeout(() => {
+      if (!settled) setAuthed((prev) => (prev === null ? false : prev));
+    }, 4000);
+    return () => { sub.subscription.unsubscribe(); clearTimeout(timer); };
   }, []);
 
   useEffect(() => { setLb(loadLB()); }, [screen]);
