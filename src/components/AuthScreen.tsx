@@ -1,6 +1,5 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable/index";
 import { Logo } from "./Logo";
 
 type Mode = "signin" | "signup";
@@ -56,18 +55,6 @@ export function AuthScreen({ onAuthed }: { onAuthed: (username: string) => void 
       setErr(e?.message ?? "Something went wrong");
     } finally {
       setBusy(false);
-    }
-  };
-
-  const google = async () => {
-    setErr(null);
-    try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
-      });
-      if (result.error) setErr(result.error.message || "Google sign-in failed");
-    } catch (e: any) {
-      setErr(e?.message ?? "Google sign-in unavailable");
     }
   };
 
@@ -135,14 +122,6 @@ export function AuthScreen({ onAuthed }: { onAuthed: (username: string) => void 
           className="w-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 px-6 py-3 font-display text-sm font-black tracking-widest text-background neon-glow transition-transform active:scale-95 disabled:opacity-60"
         >
           {busy ? "…" : mode === "signin" ? "▶ ENTER COCKPIT" : "✦ ENLIST"}
-        </button>
-
-        <button
-          type="button"
-          onClick={google}
-          className="w-full rounded-full border border-border bg-secondary/40 px-6 py-3 text-xs uppercase tracking-widest text-foreground hover:border-accent"
-        >
-          Continue with Google
         </button>
 
         {mode === "signin" && !forgotOpen && (
