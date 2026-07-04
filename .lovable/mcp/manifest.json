@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "sdk_version": "0.20.0",
+  "path": "/mcp",
+  "auth": {
+    "type": "none"
+  },
+  "mcp": {
+    "server": {
+      "name": "nebular-echo-mcp",
+      "version": "0.1.0",
+      "title": "Nebular Echo"
+    },
+    "tools": [
+      {
+        "name": "list_ships",
+        "title": "List starfighters",
+        "description": "List every starfighter in Nebular Echo with its stats, tag, description and diamond unlock cost.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "get_ship",
+        "title": "Get starfighter details",
+        "description": "Get full stats and lore for a single starfighter by its id.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "enum": [
+                "interceptor",
+                "vanguard",
+                "phantom",
+                "titan",
+                "spectre",
+                "nova",
+                "warden",
+                "seraph",
+                "archon"
+              ],
+              "description": "Ship id, e.g. 'phantom' or 'archon'."
+            }
+          },
+          "required": [
+            "id"
+          ]
+        },
+        "outputSchema": null
+      },
+      {
+        "name": "list_regions",
+        "title": "List galactic regions",
+        "description": "List every region of the Nebular Echo campaign with its level range, tagline and accent color.",
+        "annotations": {
+          "readOnlyHint": true,
+          "idempotentHint": true,
+          "openWorldHint": false
+        },
+        "inputSchema": {
+          "$schema": "http://json-schema.org/draft-07/schema#",
+          "type": "object",
+          "properties": {}
+        },
+        "outputSchema": null
+      }
+    ]
+  }
+}
