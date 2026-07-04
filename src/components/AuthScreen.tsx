@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { lovable } from "@/integrations/lovable";
 import { Logo } from "./Logo";
 
 type Mode = "signin" | "signup";
@@ -71,6 +72,26 @@ export function AuthScreen({ onAuthed }: { onAuthed: (username: string) => void 
       setForgotOpen(false);
     } catch (e: any) {
       setErr(e?.message ?? "Couldn't send reset email");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const signInGoogle = async () => {
+    setErr(null); setInfo(null); setBusy(true);
+    try {
+      const result = await lovable.auth.signInWithOAuth("google", {
+        redirect_uri: window.location.origin,
+      });
+      if (result.error) throw result.error;
+      if (result.redirected) return;
+      const { data } = await supabase.auth.getUser();
+      const meta = (data.user?.user_metadata as any) || {};
+      const fallback = (meta.username ?? meta.full_name ?? data.user?.email?.split("@")[0] ?? "PILOT")
+        .toString().toUpperCase().slice(0, 10);
+      onAuthed(fallback);
+    } catch (e: any) {
+      setErr(e?.message ?? "Google sign-in failed");
     } finally {
       setBusy(false);
     }
@@ -164,6 +185,27 @@ export function AuthScreen({ onAuthed }: { onAuthed: (username: string) => void 
           </div>
         )}
       </form>
+
+      <div className="flex w-full items-center gap-3">
+        <div className="h-px flex-1 bg-border" />
+        <span className="text-[10px] uppercase tracking-[0.3em] text-muted-foreground">or</span>
+        <div className="h-px flex-1 bg-border" />
+      </div>
+
+      <button
+        type="button"
+        onClick={signInGoogle}
+        disabled={busy}
+        className="flex w-full items-center justify-center gap-3 rounded-full border border-border bg-secondary/40 px-6 py-3 text-sm font-semibold tracking-wide text-foreground transition-colors hover:border-accent disabled:opacity-60"
+      >
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+          <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.4 29.3 35.5 24 35.5c-6.4 0-11.5-5.2-11.5-11.5S17.6 12.5 24 12.5c2.9 0 5.6 1.1 7.7 2.9l5.7-5.7C33.9 6.4 29.2 4.5 24 4.5 13.2 4.5 4.5 13.2 4.5 24S13.2 43.5 24 43.5 43.5 34.8 43.5 24c0-1.2-.1-2.4-.4-3.5z"/>
+          <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.5 15.9 18.9 12.5 24 12.5c2.9 0 5.6 1.1 7.7 2.9l5.7-5.7C33.9 6.4 29.2 4.5 24 4.5 16.3 4.5 9.7 8.8 6.3 14.7z"/>
+          <path fill="#4CAF50" d="M24 43.5c5.1 0 9.7-1.9 13.2-5l-6.1-5c-2 1.4-4.5 2.2-7.1 2.2-5.3 0-9.7-3.1-11.3-7.5l-6.5 5C9.6 39.1 16.2 43.5 24 43.5z"/>
+          <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.3 4.1-4.2 5.5l6.1 5c-.4.4 6.6-4.8 6.6-14.5 0-1.2-.1-2.4-.2-3.5z"/>
+        </svg>
+        Continue with Google
+      </button>
 
       <button
         type="button"
