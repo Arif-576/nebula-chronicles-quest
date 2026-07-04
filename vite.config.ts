@@ -17,7 +17,5 @@ export default defineConfig({
   // .netlify/functions-internal/server and static assets at dist/. The
   // Lovable sandbox always forces cloudflare-module, so local dev is unaffected.
   nitro: { preset: "netlify" },
-  vite: {
-    plugins: [mcpPlugin()],
-  },
+  plugins: [mcpPlugin()],
 });
