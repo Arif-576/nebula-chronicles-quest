@@ -164,6 +164,7 @@ function GameApp() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [reward, setReward] = useState<{ diamonds: number; coins: number; kind: "mini" | "region"; level: number } | null>(null);
+  const [globalLB, setGlobalLB] = useState<{ name: string; score: number; wave: number; ship?: string | null }[]>([]);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
@@ -201,6 +202,11 @@ function GameApp() {
   }, []);
 
   useEffect(() => { setLb(loadLB()); }, [screen]);
+  useEffect(() => {
+    if (screen === "leaderboard" || screen === "menu") {
+      fetchGlobalLB().then(setGlobalLB);
+    }
+  }, [screen]);
 
   const onGameOver = useCallback(async (score: number, wave: number, credits: number) => {
     saveLB(name || "PILOT", score, wave);
@@ -217,6 +223,8 @@ function GameApp() {
         coins: next.coins, max_level: next.max_level,
         max_region: next.max_region, best_score: next.best_score,
       });
+      // Post to global leaderboard (fire-and-forget)
+      postGlobalScore(userId, name || "PILOT", score, wave, progress.active_ship);
     }
     setHud((h) => ({ ...h, score, wave, credits }));
     setScreen("gameover");
@@ -275,7 +283,7 @@ function GameApp() {
         <GameOver hud={hud} onRetry={() => setScreen("play")} onMenu={() => setScreen("menu")} />
       )}
       {authed && screen === "leaderboard" && (
-        <Leaderboard lb={lb} onBack={() => setScreen("menu")} />
+        <Leaderboard lb={lb} globalLB={globalLB} onBack={() => setScreen("menu")} />
       )}
       {reward && (
         <RewardBox reward={reward} onClaim={claimReward} />
