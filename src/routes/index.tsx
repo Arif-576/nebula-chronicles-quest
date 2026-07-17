@@ -1313,6 +1313,40 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       </button>
       <MuteButton />
 
+      {/* Pause button — top-left */}
+      <button
+        onClick={() => setPaused((v) => !v)}
+        className="absolute left-3 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent backdrop-blur-md shadow-[0_0_18px_rgba(168,85,247,0.35)] transition hover:shadow-[0_0_26px_rgba(168,85,247,0.55)]"
+        aria-label={paused ? "Resume" : "Pause"}
+        title={paused ? "Resume (P)" : "Pause (P)"}
+      >
+        {paused ? (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><path d="M6 4l14 8L6 20z" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+        )}
+      </button>
+
+      {paused && (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-black/70 backdrop-blur-sm">
+          <div className="glass mx-6 w-full max-w-xs rounded-3xl p-6 text-center neon-glow">
+            <div className="text-[10px] uppercase tracking-[0.4em] text-accent">Signal Held</div>
+            <h2 className="mt-1 font-display text-3xl font-black">PAUSED</h2>
+            <p className="mt-2 text-[10px] uppercase tracking-widest text-muted-foreground">Press P or Esc to resume</p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                onClick={() => setPaused(false)}
+                className="w-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 px-6 py-3 font-display font-black tracking-widest text-background neon-glow active:scale-95"
+              >▶ RESUME</button>
+              <button
+                onClick={onQuit}
+                className="w-full rounded-full glass px-6 py-2.5 text-xs uppercase tracking-[0.3em] text-muted-foreground hover:text-destructive"
+              >Eject to Hangar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {localHud.boss && (
         <div className="pointer-events-none absolute inset-x-0 top-20 z-10 mx-auto max-w-md px-4">
           <div className="glass rounded-xl p-2">
