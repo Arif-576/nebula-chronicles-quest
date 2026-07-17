@@ -42,6 +42,103 @@ function saveLB(name: string, score: number, wave: number) {
 // Power level scales weapon variety so endgame ships unlock the full arsenal.
 function weaponTier(power: number) { return 1 + Math.floor(power * 1.1); }
 
+// Distinct boss silhouettes. Each shape is drawn centered at origin; caller
+// already translated + rotated. Keeps the endgame visually varied.
+function drawBossShape(
+  ctx: CanvasRenderingContext2D,
+  boss: { r: number; color: string; accent: string; t: number; shape?: string }
+) {
+  const { r, color, accent, t, shape = "hex" } = boss;
+  ctx.shadowColor = color; ctx.shadowBlur = 30;
+  ctx.fillStyle = color; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+
+  const poly = (sides: number, radius: number, rot = 0) => {
+    ctx.beginPath();
+    for (let k = 0; k < sides; k++) {
+      const a = rot + (k / sides) * Math.PI * 2;
+      const x = Math.cos(a) * radius, y = Math.sin(a) * radius;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+
+  if (shape === "hex") {
+    poly(6, r); ctx.fill();
+  } else if (shape === "star") {
+    ctx.beginPath();
+    const spikes = 8;
+    for (let k = 0; k < spikes * 2; k++) {
+      const rad = k % 2 === 0 ? r : r * 0.5;
+      const a = (k / (spikes * 2)) * Math.PI * 2 + t / 900;
+      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (shape === "eye") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.15, r * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === "jaws") {
+    // triangle jaws opening
+    const open = 4 + Math.sin(t / 200) * 3;
+    ctx.beginPath();
+    ctx.moveTo(-r, -open); ctx.lineTo(r * 0.9, -r * 0.7); ctx.lineTo(r, 0);
+    ctx.lineTo(r * 0.9, r * 0.7); ctx.lineTo(-r, open); ctx.closePath(); ctx.fill();
+  } else if (shape === "wyrm") {
+    // stacked segments
+    for (let k = 0; k < 5; k++) {
+      const rr = r - k * 6;
+      ctx.beginPath(); ctx.arc(Math.sin(t / 300 + k) * 6, k * 4 - 8, rr, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (shape === "crystal") {
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.9, -r * 0.2);
+    ctx.lineTo(r * 0.6, r); ctx.lineTo(-r * 0.6, r);
+    ctx.lineTo(-r * 0.9, -r * 0.2); ctx.closePath(); ctx.fill();
+  } else if (shape === "reaper") {
+    // horned skull-ish diamond
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 1.2, -r * 0.3);
+    ctx.lineTo(r * 0.4, r * 0.2); ctx.lineTo(r * 0.6, r);
+    ctx.lineTo(-r * 0.6, r); ctx.lineTo(-r * 0.4, r * 0.2);
+    ctx.lineTo(-r * 1.2, -r * 0.3); ctx.closePath(); ctx.fill();
+  } else if (shape === "sun") {
+    // Fat disc with rotating flare corona
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = accent;
+    for (let k = 0; k < 12; k++) {
+      const a = t / 500 + (k / 12) * Math.PI * 2;
+      const inner = r + 4, outer = r + 18;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a + 0.12) * outer, Math.sin(a + 0.12) * outer);
+      ctx.lineTo(Math.cos(a - 0.12) * outer, Math.sin(a - 0.12) * outer);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = color;
+  } else {
+    poly(6, r); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+
+  // Core + pupil
+  ctx.fillStyle = accent;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0a0418";
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
+
+  // Orbiting satellites
+  const orbits = shape === "sun" ? 6 : 4;
+  for (let k = 0; k < orbits; k++) {
+    const a = t / 400 + (k * Math.PI * 2) / orbits;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16), 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function GameApp() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [name, setName] = useState("PILOT");
@@ -184,6 +281,7 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
   const ship = SHIP_BY_ID[p.active_ship as ShipId] ?? SHIPS[0];
   const region = regionForLevel(p.max_level);
   const nextLevel = Math.min(MAX_LEVEL, p.max_level);
+  const infinity = p.max_level > MAX_LEVEL;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col items-center gap-5 overflow-y-auto px-6 py-8 text-center">
       <Logo size={76} />
@@ -214,11 +312,11 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
         </div>
         <div className="mt-1 text-[10px] text-muted-foreground">{region.tagline}</div>
         <div className="mt-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
-          <span>Best Level <span className="text-accent">L{p.max_level}/{MAX_LEVEL}</span></span>
+          <span>Best Level <span className="text-accent">{infinity ? `L${p.max_level} ∞` : `L${p.max_level}/${MAX_LEVEL}`}</span></span>
           <span>Best Score <span className="text-accent">{p.best_score.toLocaleString()}</span></span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-          <div className="h-full" style={{ width: `${(nextLevel / MAX_LEVEL) * 100}%`, background: `linear-gradient(90deg, ${region.color}, #f0abfc)` }} />
+          <div className="h-full" style={{ width: `${(nextLevel / MAX_LEVEL) * 100}%`, background: infinity ? "linear-gradient(90deg, #facc15, #f0abfc, #22d3ee)" : `linear-gradient(90deg, ${region.color}, #f0abfc)` }} />
         </div>
       </div>
 
@@ -509,22 +607,32 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     };
 
     const BOSSES = [
-      { name: "VOID HERALD",    color: "#f0abfc", accent: "#22d3ee" },
-      { name: "CRIMSON MAW",    color: "#fb7185", accent: "#fbbf24" },
-      { name: "ECHO LEVIATHAN", color: "#a855f7", accent: "#a3e635" },
-      { name: "NULL SOVEREIGN", color: "#22d3ee", accent: "#f0abfc" },
-      { name: "ASHEN WYRM",     color: "#fb923c", accent: "#fde047" },
-      { name: "GLACIAL TYRANT", color: "#67e8f9", accent: "#a5f3fc" },
-      { name: "OBSIDIAN REAPER",color: "#a3a3a3", accent: "#fb7185" },
-      { name: "STAR DEVOURER",  color: "#facc15", accent: "#f97316" },
+      { name: "VOID HERALD",    color: "#f0abfc", accent: "#22d3ee", shape: "hex" },
+      { name: "CRIMSON MAW",    color: "#fb7185", accent: "#fbbf24", shape: "jaws" },
+      { name: "ECHO LEVIATHAN", color: "#a855f7", accent: "#a3e635", shape: "eye" },
+      { name: "NULL SOVEREIGN", color: "#22d3ee", accent: "#f0abfc", shape: "star" },
+      { name: "ASHEN WYRM",     color: "#fb923c", accent: "#fde047", shape: "wyrm" },
+      { name: "GLACIAL TYRANT", color: "#67e8f9", accent: "#a5f3fc", shape: "crystal" },
+      { name: "OBSIDIAN REAPER",color: "#a3a3a3", accent: "#fb7185", shape: "reaper" },
+      { name: "STAR DEVOURER",  color: "#facc15", accent: "#f97316", shape: "sun" },
+      // Infinity-mode elites — cycle after L60
+      { name: "OMEGA HERALD",   color: "#e879f9", accent: "#22d3ee", shape: "star" },
+      { name: "ABYSS WYRM",     color: "#7c3aed", accent: "#f0abfc", shape: "wyrm" },
+      { name: "NULL DEVOURER",  color: "#f43f5e", accent: "#facc15", shape: "sun" },
     ];
     const spawnBoss = () => {
-      const idx = Math.max(0, Math.floor(wave / 5 - 1)) % BOSSES.length;
+      const infinity = wave > MAX_LEVEL;
+      const idx = infinity
+        ? 8 + (Math.floor((wave - MAX_LEVEL) / 3)) % 3
+        : Math.max(0, Math.floor(wave / 5 - 1)) % 8;
       const def = BOSSES[idx];
-      const hp = 220 + wave * 55;
+      const hp = infinity
+        ? 400 + wave * 90
+        : 220 + wave * 55;
       boss = {
-        x: W / 2, y: -80, vx: 2.2 + wave * 0.1, r: 46, hp, maxHp: hp,
-        t: 0, fireT: 600, name: def.name, color: def.color, accent: def.accent, dashCD: 4000,
+        x: W / 2, y: -80, vx: 2.2 + wave * 0.1, r: infinity ? 54 : 46, hp, maxHp: hp,
+        t: 0, fireT: 600, name: def.name, color: def.color, accent: def.accent,
+        dashCD: 4000, shape: def.shape,
       };
       bossIntroT = 1200;
       sfx.bossSpawn();
@@ -882,7 +990,12 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
           } else {
             stateRef.current = { ...(stateRef.current || {}), levelUpT: 1200, levelLabel: `LEVEL ${wave}` };
           }
-          if (wave % 5 === 0) { bossWave = true; spawnBoss(); }
+          // Boss every 5 levels normally; every 3 in Infinity Mode.
+          const bossEvery = wave > MAX_LEVEL ? 3 : 5;
+          if (wave % bossEvery === 0) { bossWave = true; spawnBoss(); }
+          if (wave === MAX_LEVEL + 1) {
+            stateRef.current = { ...(stateRef.current || {}), levelUpT: 2600, levelLabel: `∞ INFINITY MODE` };
+          }
         }
       }
 
@@ -1040,28 +1153,8 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       if (boss) {
         ctx.save();
         ctx.translate(boss.x, boss.y);
-        ctx.rotate(Math.sin(boss.t / 600) * 0.15);
-        ctx.shadowColor = boss.color; ctx.shadowBlur = 30;
-        ctx.fillStyle = boss.color;
-        ctx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          const x = Math.cos(a) * boss.r, y = Math.sin(a) * boss.r;
-          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.closePath(); ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = boss.accent;
-        ctx.beginPath(); ctx.arc(0, 0, boss.r * 0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#0a0418";
-        ctx.beginPath(); ctx.arc(0, 0, boss.r * 0.22, 0, Math.PI * 2); ctx.fill();
-        for (let k = 0; k < 4; k++) {
-          const a = boss.t / 400 + (k * Math.PI) / 2;
-          ctx.fillStyle = boss.accent;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * (boss.r + 14), Math.sin(a) * (boss.r + 14), 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.rotate(Math.sin(boss.t / 600) * 0.12);
+        drawBossShape(ctx, boss);
         ctx.restore();
       }
 

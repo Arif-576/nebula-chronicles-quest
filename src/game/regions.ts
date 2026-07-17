@@ -28,13 +28,17 @@ export const MAX_LEVEL = REGIONS[REGIONS.length - 1].endLevel;
 // Difficulty multipliers for a given level (1..60)
 export function difficulty(level: number) {
   const t = Math.max(0, level - 1);
+  // Past MAX_LEVEL (60) we enter Infinity Mode — a steeper curve stacks
+  // so endless waves keep punishing veterans.
+  const inf = Math.max(0, level - MAX_LEVEL);
+  const infMul = 1 + inf * 0.08;
   return {
-    enemyHp: 1 + t * 0.22,
-    enemySpeed: 1 + t * 0.045,
-    enemyFire: 0.007 + t * 0.0012,
-    spawnDelay: Math.max(95, 680 - t * 24),
-    waveCount: 6 + Math.floor(t * 1.7),
-    bulletSpeed: 1 + t * 0.025,
+    enemyHp: (1 + t * 0.26) * infMul,
+    enemySpeed: (1 + t * 0.05) * (1 + inf * 0.03),
+    enemyFire: (0.008 + t * 0.0014) * (1 + inf * 0.05),
+    spawnDelay: Math.max(78, 680 - t * 26 - inf * 6),
+    waveCount: 6 + Math.floor(t * 1.8) + Math.floor(inf * 0.5),
+    bulletSpeed: (1 + t * 0.028) * (1 + inf * 0.02),
   };
 }
 
