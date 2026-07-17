@@ -509,22 +509,32 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     };
 
     const BOSSES = [
-      { name: "VOID HERALD",    color: "#f0abfc", accent: "#22d3ee" },
-      { name: "CRIMSON MAW",    color: "#fb7185", accent: "#fbbf24" },
-      { name: "ECHO LEVIATHAN", color: "#a855f7", accent: "#a3e635" },
-      { name: "NULL SOVEREIGN", color: "#22d3ee", accent: "#f0abfc" },
-      { name: "ASHEN WYRM",     color: "#fb923c", accent: "#fde047" },
-      { name: "GLACIAL TYRANT", color: "#67e8f9", accent: "#a5f3fc" },
-      { name: "OBSIDIAN REAPER",color: "#a3a3a3", accent: "#fb7185" },
-      { name: "STAR DEVOURER",  color: "#facc15", accent: "#f97316" },
+      { name: "VOID HERALD",    color: "#f0abfc", accent: "#22d3ee", shape: "hex" },
+      { name: "CRIMSON MAW",    color: "#fb7185", accent: "#fbbf24", shape: "jaws" },
+      { name: "ECHO LEVIATHAN", color: "#a855f7", accent: "#a3e635", shape: "eye" },
+      { name: "NULL SOVEREIGN", color: "#22d3ee", accent: "#f0abfc", shape: "star" },
+      { name: "ASHEN WYRM",     color: "#fb923c", accent: "#fde047", shape: "wyrm" },
+      { name: "GLACIAL TYRANT", color: "#67e8f9", accent: "#a5f3fc", shape: "crystal" },
+      { name: "OBSIDIAN REAPER",color: "#a3a3a3", accent: "#fb7185", shape: "reaper" },
+      { name: "STAR DEVOURER",  color: "#facc15", accent: "#f97316", shape: "sun" },
+      // Infinity-mode elites — cycle after L60
+      { name: "OMEGA HERALD",   color: "#e879f9", accent: "#22d3ee", shape: "star" },
+      { name: "ABYSS WYRM",     color: "#7c3aed", accent: "#f0abfc", shape: "wyrm" },
+      { name: "NULL DEVOURER",  color: "#f43f5e", accent: "#facc15", shape: "sun" },
     ];
     const spawnBoss = () => {
-      const idx = Math.max(0, Math.floor(wave / 5 - 1)) % BOSSES.length;
+      const infinity = wave > MAX_LEVEL;
+      const idx = infinity
+        ? 8 + (Math.floor((wave - MAX_LEVEL) / 3)) % 3
+        : Math.max(0, Math.floor(wave / 5 - 1)) % 8;
       const def = BOSSES[idx];
-      const hp = 220 + wave * 55;
+      const hp = infinity
+        ? 400 + wave * 90
+        : 220 + wave * 55;
       boss = {
-        x: W / 2, y: -80, vx: 2.2 + wave * 0.1, r: 46, hp, maxHp: hp,
-        t: 0, fireT: 600, name: def.name, color: def.color, accent: def.accent, dashCD: 4000,
+        x: W / 2, y: -80, vx: 2.2 + wave * 0.1, r: infinity ? 54 : 46, hp, maxHp: hp,
+        t: 0, fireT: 600, name: def.name, color: def.color, accent: def.accent,
+        dashCD: 4000, shape: def.shape,
       };
       bossIntroT = 1200;
       sfx.bossSpawn();
@@ -882,7 +892,12 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
           } else {
             stateRef.current = { ...(stateRef.current || {}), levelUpT: 1200, levelLabel: `LEVEL ${wave}` };
           }
-          if (wave % 5 === 0) { bossWave = true; spawnBoss(); }
+          // Boss every 5 levels normally; every 3 in Infinity Mode.
+          const bossEvery = wave > MAX_LEVEL ? 3 : 5;
+          if (wave % bossEvery === 0) { bossWave = true; spawnBoss(); }
+          if (wave === MAX_LEVEL + 1) {
+            stateRef.current = { ...(stateRef.current || {}), levelUpT: 2600, levelLabel: `∞ INFINITY MODE` };
+          }
         }
       }
 
