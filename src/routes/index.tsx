@@ -353,6 +353,9 @@ function RewardBox({ reward, onClaim }: { reward: { diamonds: number; coins: num
 }
 
 function MuteButton() {
+  return _MuteButtonImpl();
+}
+function _MuteButtonImpl() {
   const [m, setM] = useState(isMuted());
   return (
     <button
