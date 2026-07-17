@@ -42,6 +42,103 @@ function saveLB(name: string, score: number, wave: number) {
 // Power level scales weapon variety so endgame ships unlock the full arsenal.
 function weaponTier(power: number) { return 1 + Math.floor(power * 1.1); }
 
+// Distinct boss silhouettes. Each shape is drawn centered at origin; caller
+// already translated + rotated. Keeps the endgame visually varied.
+function drawBossShape(
+  ctx: CanvasRenderingContext2D,
+  boss: { r: number; color: string; accent: string; t: number; shape?: string }
+) {
+  const { r, color, accent, t, shape = "hex" } = boss;
+  ctx.shadowColor = color; ctx.shadowBlur = 30;
+  ctx.fillStyle = color; ctx.strokeStyle = accent; ctx.lineWidth = 2;
+
+  const poly = (sides: number, radius: number, rot = 0) => {
+    ctx.beginPath();
+    for (let k = 0; k < sides; k++) {
+      const a = rot + (k / sides) * Math.PI * 2;
+      const x = Math.cos(a) * radius, y = Math.sin(a) * radius;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+  };
+
+  if (shape === "hex") {
+    poly(6, r); ctx.fill();
+  } else if (shape === "star") {
+    ctx.beginPath();
+    const spikes = 8;
+    for (let k = 0; k < spikes * 2; k++) {
+      const rad = k % 2 === 0 ? r : r * 0.5;
+      const a = (k / (spikes * 2)) * Math.PI * 2 + t / 900;
+      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+      if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill();
+  } else if (shape === "eye") {
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.15, r * 0.75, 0, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (shape === "jaws") {
+    // triangle jaws opening
+    const open = 4 + Math.sin(t / 200) * 3;
+    ctx.beginPath();
+    ctx.moveTo(-r, -open); ctx.lineTo(r * 0.9, -r * 0.7); ctx.lineTo(r, 0);
+    ctx.lineTo(r * 0.9, r * 0.7); ctx.lineTo(-r, open); ctx.closePath(); ctx.fill();
+  } else if (shape === "wyrm") {
+    // stacked segments
+    for (let k = 0; k < 5; k++) {
+      const rr = r - k * 6;
+      ctx.beginPath(); ctx.arc(Math.sin(t / 300 + k) * 6, k * 4 - 8, rr, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (shape === "crystal") {
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.9, -r * 0.2);
+    ctx.lineTo(r * 0.6, r); ctx.lineTo(-r * 0.6, r);
+    ctx.lineTo(-r * 0.9, -r * 0.2); ctx.closePath(); ctx.fill();
+  } else if (shape === "reaper") {
+    // horned skull-ish diamond
+    ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 1.2, -r * 0.3);
+    ctx.lineTo(r * 0.4, r * 0.2); ctx.lineTo(r * 0.6, r);
+    ctx.lineTo(-r * 0.6, r); ctx.lineTo(-r * 0.4, r * 0.2);
+    ctx.lineTo(-r * 1.2, -r * 0.3); ctx.closePath(); ctx.fill();
+  } else if (shape === "sun") {
+    // Fat disc with rotating flare corona
+    ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = accent;
+    for (let k = 0; k < 12; k++) {
+      const a = t / 500 + (k / 12) * Math.PI * 2;
+      const inner = r + 4, outer = r + 18;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a + 0.12) * outer, Math.sin(a + 0.12) * outer);
+      ctx.lineTo(Math.cos(a - 0.12) * outer, Math.sin(a - 0.12) * outer);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = color;
+  } else {
+    poly(6, r); ctx.fill();
+  }
+  ctx.shadowBlur = 0;
+  ctx.stroke();
+
+  // Core + pupil
+  ctx.fillStyle = accent;
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = "#0a0418";
+  ctx.beginPath(); ctx.arc(0, 0, r * 0.18, 0, Math.PI * 2); ctx.fill();
+
+  // Orbiting satellites
+  const orbits = shape === "sun" ? 6 : 4;
+  for (let k = 0; k < orbits; k++) {
+    const a = t / 400 + (k * Math.PI * 2) / orbits;
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(Math.cos(a) * (r + 16), Math.sin(a) * (r + 16), 4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
 function GameApp() {
   const [screen, setScreen] = useState<Screen>("menu");
   const [name, setName] = useState("PILOT");
