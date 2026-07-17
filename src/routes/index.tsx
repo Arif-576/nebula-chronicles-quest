@@ -1055,28 +1055,8 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       if (boss) {
         ctx.save();
         ctx.translate(boss.x, boss.y);
-        ctx.rotate(Math.sin(boss.t / 600) * 0.15);
-        ctx.shadowColor = boss.color; ctx.shadowBlur = 30;
-        ctx.fillStyle = boss.color;
-        ctx.beginPath();
-        for (let k = 0; k < 6; k++) {
-          const a = (k / 6) * Math.PI * 2;
-          const x = Math.cos(a) * boss.r, y = Math.sin(a) * boss.r;
-          if (k === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.closePath(); ctx.fill();
-        ctx.shadowBlur = 0;
-        ctx.fillStyle = boss.accent;
-        ctx.beginPath(); ctx.arc(0, 0, boss.r * 0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = "#0a0418";
-        ctx.beginPath(); ctx.arc(0, 0, boss.r * 0.22, 0, Math.PI * 2); ctx.fill();
-        for (let k = 0; k < 4; k++) {
-          const a = boss.t / 400 + (k * Math.PI) / 2;
-          ctx.fillStyle = boss.accent;
-          ctx.beginPath();
-          ctx.arc(Math.cos(a) * (boss.r + 14), Math.sin(a) * (boss.r + 14), 4, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.rotate(Math.sin(boss.t / 600) * 0.12);
+        drawBossShape(ctx, boss);
         ctx.restore();
       }
 
