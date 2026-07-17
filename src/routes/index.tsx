@@ -1316,7 +1316,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       {/* Pause button — top-left */}
       <button
         onClick={() => setPaused((v) => !v)}
-        className="absolute left-3 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent backdrop-blur-md shadow-[0_0_18px_rgba(168,85,247,0.35)] transition hover:shadow-[0_0_26px_rgba(168,85,247,0.55)]"
+        className="absolute right-16 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent backdrop-blur-md shadow-[0_0_18px_rgba(168,85,247,0.35)] transition hover:shadow-[0_0_26px_rgba(168,85,247,0.55)]"
         aria-label={paused ? "Resume" : "Pause"}
         title={paused ? "Resume (P)" : "Pause (P)"}
       >
