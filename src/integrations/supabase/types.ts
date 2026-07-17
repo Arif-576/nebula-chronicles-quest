@@ -14,6 +14,36 @@ export type Database = {
   }
   public: {
     Tables: {
+      global_scores: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+          score: number
+          ship: string | null
+          user_id: string
+          wave: number
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+          score: number
+          ship?: string | null
+          user_id: string
+          wave?: number
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+          score?: number
+          ship?: string | null
+          user_id?: string
+          wave?: number
+        }
+        Relationships: []
+      }
       pilot_progress: {
         Row: {
           active_ship: string

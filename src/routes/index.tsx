@@ -38,6 +38,22 @@ function saveLB(name: string, score: number, wave: number) {
   localStorage.setItem(LB_KEY, JSON.stringify(lb.slice(0, 10)));
 }
 
+// Global leaderboard — visible to everyone
+async function fetchGlobalLB(): Promise<{ name: string; score: number; wave: number; ship?: string | null }[]> {
+  const { data, error } = await supabase
+    .from("global_scores")
+    .select("name, score, wave, ship")
+    .order("score", { ascending: false })
+    .limit(50);
+  if (error) return [];
+  return (data as any) ?? [];
+}
+async function postGlobalScore(userId: string, name: string, score: number, wave: number, ship: string) {
+  try {
+    await supabase.from("global_scores").insert({ user_id: userId, name, score, wave, ship });
+  } catch { /* non-fatal */ }
+}
+
 // Fire-rate / weapon-tier proxy derived from cloud upgrades.
 // Power level scales weapon variety so endgame ships unlock the full arsenal.
 function weaponTier(power: number) { return 1 + Math.floor(power * 1.1); }
@@ -148,6 +164,7 @@ function GameApp() {
   const [userId, setUserId] = useState<string | null>(null);
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [reward, setReward] = useState<{ diamonds: number; coins: number; kind: "mini" | "region"; level: number } | null>(null);
+  const [globalLB, setGlobalLB] = useState<{ name: string; score: number; wave: number; ship?: string | null }[]>([]);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
@@ -185,6 +202,11 @@ function GameApp() {
   }, []);
 
   useEffect(() => { setLb(loadLB()); }, [screen]);
+  useEffect(() => {
+    if (screen === "leaderboard" || screen === "menu") {
+      fetchGlobalLB().then(setGlobalLB);
+    }
+  }, [screen]);
 
   const onGameOver = useCallback(async (score: number, wave: number, credits: number) => {
     saveLB(name || "PILOT", score, wave);
@@ -201,6 +223,8 @@ function GameApp() {
         coins: next.coins, max_level: next.max_level,
         max_region: next.max_region, best_score: next.best_score,
       });
+      // Post to global leaderboard (fire-and-forget)
+      postGlobalScore(userId, name || "PILOT", score, wave, progress.active_ship);
     }
     setHud((h) => ({ ...h, score, wave, credits }));
     setScreen("gameover");
@@ -259,7 +283,7 @@ function GameApp() {
         <GameOver hud={hud} onRetry={() => setScreen("play")} onMenu={() => setScreen("menu")} />
       )}
       {authed && screen === "leaderboard" && (
-        <Leaderboard lb={lb} onBack={() => setScreen("menu")} />
+        <Leaderboard lb={lb} globalLB={globalLB} onBack={() => setScreen("menu")} />
       )}
       {reward && (
         <RewardBox reward={reward} onClaim={claimReward} />
@@ -365,18 +389,30 @@ function ShipIcon({ ship, size = 28 }: { ship: ShipDef; size?: number }) {
   return <ShipBadge ship={ship} size={size} />;
 }
 
-function Leaderboard({ lb, onBack }: any) {
+function Leaderboard({ lb, globalLB, onBack }: any) {
+  const [tab, setTab] = useState<"global" | "local">("global");
+  const list = tab === "global" ? (globalLB ?? []) : lb;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col gap-4 px-6 py-12">
       <h2 className="font-display text-3xl font-black">CINDER <span className="text-gradient">TOURNAMENT</span></h2>
+      <div className="glass flex rounded-full p-1 text-[10px] uppercase tracking-[0.3em]">
+        <button
+          onClick={() => setTab("global")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "global" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >🌐 Global</button>
+        <button
+          onClick={() => setTab("local")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "local" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >⭑ This Device</button>
+      </div>
       <div className="glass flex-1 overflow-y-auto rounded-2xl p-4">
-        {lb.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
-        {lb.map((p: any, i: number) => (
+        {list.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
+        {list.map((p: any, i: number) => (
           <div key={i} className="flex items-center justify-between border-b border-border/40 py-3 text-sm last:border-0">
             <span className={`font-display text-xl font-black ${i === 0 ? "text-gradient" : i < 3 ? "text-accent" : "text-muted-foreground"}`}>
               {String(i + 1).padStart(2, "0")}
             </span>
-            <span className="flex-1 px-3 font-mono">{p.name}</span>
+            <span className="flex-1 px-3 font-mono truncate">{p.name}</span>
             <span className="text-xs text-muted-foreground">W{p.wave}</span>
             <span className="ml-3 font-mono">{p.score.toLocaleString()}</span>
           </div>
@@ -510,6 +546,9 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
   const stateRef = useRef<any>(null);
   const actionsRef = useRef<{ shield: () => void; bomb: () => void } | null>(null);
   const [localHud, setLocalHud] = useState<any>({ score: 0, wave: 1, hp: 100, maxHp: 100, credits: 0, shieldCD: 0, bombs: 1, boss: null });
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -529,6 +568,10 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     const onKey = (e: KeyboardEvent, down: boolean) => {
       keys[e.key.toLowerCase()] = down;
       if (e.key === " ") e.preventDefault();
+      if (down && (e.key === "p" || e.key === "P" || e.key === "Escape")) {
+        pausedRef.current = !pausedRef.current;
+        setPaused(pausedRef.current);
+      }
     };
     const kd = (e: KeyboardEvent) => onKey(e, true);
     const ku = (e: KeyboardEvent) => onKey(e, false);
@@ -1051,13 +1094,45 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       }
       ctx.globalAlpha = 1;
 
-      // bullets
+      // bullets — rainbow/kinetic beam when overdrive weapon is active
+      const odKind = ship.overdriveKind;
+      const odActive = ship.overdriveT > 0 && !!odKind;
       for (const b of bullets) {
-        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 12);
-        g.addColorStop(0, "rgba(34,211,238,1)");
-        g.addColorStop(1, "rgba(34,211,238,0)");
-        ctx.fillStyle = g; ctx.fillRect(b.x - 12, b.y - 12, 24, 24);
-        ctx.fillStyle = "#e6fbff"; ctx.fillRect(b.x - 1.5, b.y - 6, 3, 12);
+        let core = "#e6fbff", glow = "rgba(34,211,238,";
+        if (odActive) {
+          if (odKind === "laser") {
+            // Rainbow cycling laser
+            const hue = (performance.now() / 4 + b.x * 1.2 + b.y * 0.6) % 360;
+            core = `hsl(${hue}, 100%, 75%)`;
+            glow = `hsla(${hue}, 100%, 60%,`;
+          } else if (odKind === "rapid") {
+            // Hot magenta-amber pulse
+            const t = (performance.now() / 120) % 1;
+            const hue = 300 + Math.sin(t * Math.PI * 2) * 40;
+            core = `hsl(${hue}, 100%, 78%)`;
+            glow = `hsla(${hue}, 100%, 60%,`;
+          } else if (odKind === "pierce") {
+            // Neon-green plasma
+            core = "#eaffea";
+            glow = "rgba(163,230,53,";
+          }
+        }
+        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 14);
+        g.addColorStop(0, glow + "1)");
+        g.addColorStop(1, glow + "0)");
+        ctx.fillStyle = g; ctx.fillRect(b.x - 14, b.y - 14, 28, 28);
+        if (odActive && odKind === "laser") {
+          // Elongated beam trail for laser
+          ctx.fillStyle = core;
+          ctx.fillRect(b.x - 1.5, b.y - 14, 3, 22);
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = `hsl(${(performance.now() / 4 + b.x) % 360}, 100%, 90%)`;
+          ctx.fillRect(b.x - 0.6, b.y - 20, 1.2, 32);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = core;
+          ctx.fillRect(b.x - 1.5, b.y - 6, 3, 12);
+        }
       }
       // ebullets
       for (const b of ebullets) {
@@ -1179,8 +1254,9 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     };
 
     const loop = (now: number) => {
+      if (pausedRef.current) { last = now; render(); if (running) raf = requestAnimationFrame(loop); return; }
       const dt = Math.min(50, now - last); last = now;
-      if (running) update(dt);
+      if (running && !pausedRef.current) update(dt);
       render();
       if (running) raf = requestAnimationFrame(loop);
     };
@@ -1236,6 +1312,40 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
         Eject
       </button>
       <MuteButton />
+
+      {/* Pause button — top-left */}
+      <button
+        onClick={() => setPaused((v) => !v)}
+        className="absolute right-16 top-3 z-30 flex h-10 w-10 items-center justify-center rounded-full border border-accent/40 bg-accent/10 text-accent backdrop-blur-md shadow-[0_0_18px_rgba(168,85,247,0.35)] transition hover:shadow-[0_0_26px_rgba(168,85,247,0.55)]"
+        aria-label={paused ? "Resume" : "Pause"}
+        title={paused ? "Resume (P)" : "Pause (P)"}
+      >
+        {paused ? (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><path d="M6 4l14 8L6 20z" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+        )}
+      </button>
+
+      {paused && (
+        <div className="absolute inset-0 z-40 grid place-items-center bg-black/70 backdrop-blur-sm">
+          <div className="glass mx-6 w-full max-w-xs rounded-3xl p-6 text-center neon-glow">
+            <div className="text-[10px] uppercase tracking-[0.4em] text-accent">Signal Held</div>
+            <h2 className="mt-1 font-display text-3xl font-black">PAUSED</h2>
+            <p className="mt-2 text-[10px] uppercase tracking-widest text-muted-foreground">Press P or Esc to resume</p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button
+                onClick={() => setPaused(false)}
+                className="w-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 px-6 py-3 font-display font-black tracking-widest text-background neon-glow active:scale-95"
+              >▶ RESUME</button>
+              <button
+                onClick={onQuit}
+                className="w-full rounded-full glass px-6 py-2.5 text-xs uppercase tracking-[0.3em] text-muted-foreground hover:text-destructive"
+              >Eject to Hangar</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {localHud.boss && (
         <div className="pointer-events-none absolute inset-x-0 top-20 z-10 mx-auto max-w-md px-4">
