@@ -281,6 +281,7 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
   const ship = SHIP_BY_ID[p.active_ship as ShipId] ?? SHIPS[0];
   const region = regionForLevel(p.max_level);
   const nextLevel = Math.min(MAX_LEVEL, p.max_level);
+  const infinity = p.max_level > MAX_LEVEL;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col items-center gap-5 overflow-y-auto px-6 py-8 text-center">
       <Logo size={76} />
@@ -311,11 +312,11 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
         </div>
         <div className="mt-1 text-[10px] text-muted-foreground">{region.tagline}</div>
         <div className="mt-2 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
-          <span>Best Level <span className="text-accent">L{p.max_level}/{MAX_LEVEL}</span></span>
+          <span>Best Level <span className="text-accent">{infinity ? `L${p.max_level} ∞` : `L${p.max_level}/${MAX_LEVEL}`}</span></span>
           <span>Best Score <span className="text-accent">{p.best_score.toLocaleString()}</span></span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
-          <div className="h-full" style={{ width: `${(nextLevel / MAX_LEVEL) * 100}%`, background: `linear-gradient(90deg, ${region.color}, #f0abfc)` }} />
+          <div className="h-full" style={{ width: `${(nextLevel / MAX_LEVEL) * 100}%`, background: infinity ? "linear-gradient(90deg, #facc15, #f0abfc, #22d3ee)" : `linear-gradient(90deg, ${region.color}, #f0abfc)` }} />
         </div>
       </div>
 
