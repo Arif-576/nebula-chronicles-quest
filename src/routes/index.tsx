@@ -546,6 +546,9 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
   const stateRef = useRef<any>(null);
   const actionsRef = useRef<{ shield: () => void; bomb: () => void } | null>(null);
   const [localHud, setLocalHud] = useState<any>({ score: 0, wave: 1, hp: 100, maxHp: 100, credits: 0, shieldCD: 0, bombs: 1, boss: null });
+  const [paused, setPaused] = useState(false);
+  const pausedRef = useRef(false);
+  useEffect(() => { pausedRef.current = paused; }, [paused]);
 
   useEffect(() => {
     const canvas = canvasRef.current!;
@@ -565,6 +568,10 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     const onKey = (e: KeyboardEvent, down: boolean) => {
       keys[e.key.toLowerCase()] = down;
       if (e.key === " ") e.preventDefault();
+      if (down && (e.key === "p" || e.key === "P" || e.key === "Escape")) {
+        pausedRef.current = !pausedRef.current;
+        setPaused(pausedRef.current);
+      }
     };
     const kd = (e: KeyboardEvent) => onKey(e, true);
     const ku = (e: KeyboardEvent) => onKey(e, false);
