@@ -1254,6 +1254,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     };
 
     const loop = (now: number) => {
+      if (pausedRef.current) { last = now; render(); if (running) raf = requestAnimationFrame(loop); return; }
       const dt = Math.min(50, now - last); last = now;
       if (running && !pausedRef.current) update(dt);
       render();
