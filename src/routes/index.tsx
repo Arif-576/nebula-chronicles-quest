@@ -38,6 +38,22 @@ function saveLB(name: string, score: number, wave: number) {
   localStorage.setItem(LB_KEY, JSON.stringify(lb.slice(0, 10)));
 }
 
+// Global leaderboard — visible to everyone
+async function fetchGlobalLB(): Promise<{ name: string; score: number; wave: number; ship?: string | null }[]> {
+  const { data, error } = await supabase
+    .from("global_scores")
+    .select("name, score, wave, ship")
+    .order("score", { ascending: false })
+    .limit(50);
+  if (error) return [];
+  return (data as any) ?? [];
+}
+async function postGlobalScore(userId: string, name: string, score: number, wave: number, ship: string) {
+  try {
+    await supabase.from("global_scores").insert({ user_id: userId, name, score, wave, ship });
+  } catch { /* non-fatal */ }
+}
+
 // Fire-rate / weapon-tier proxy derived from cloud upgrades.
 // Power level scales weapon variety so endgame ships unlock the full arsenal.
 function weaponTier(power: number) { return 1 + Math.floor(power * 1.1); }
