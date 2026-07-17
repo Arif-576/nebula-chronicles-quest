@@ -1094,13 +1094,45 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
       }
       ctx.globalAlpha = 1;
 
-      // bullets
+      // bullets — rainbow/kinetic beam when overdrive weapon is active
+      const odKind = ship.overdriveKind;
+      const odActive = ship.overdriveT > 0 && !!odKind;
       for (const b of bullets) {
-        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 12);
-        g.addColorStop(0, "rgba(34,211,238,1)");
-        g.addColorStop(1, "rgba(34,211,238,0)");
-        ctx.fillStyle = g; ctx.fillRect(b.x - 12, b.y - 12, 24, 24);
-        ctx.fillStyle = "#e6fbff"; ctx.fillRect(b.x - 1.5, b.y - 6, 3, 12);
+        let core = "#e6fbff", glow = "rgba(34,211,238,";
+        if (odActive) {
+          if (odKind === "laser") {
+            // Rainbow cycling laser
+            const hue = (performance.now() / 4 + b.x * 1.2 + b.y * 0.6) % 360;
+            core = `hsl(${hue}, 100%, 75%)`;
+            glow = `hsla(${hue}, 100%, 60%,`;
+          } else if (odKind === "rapid") {
+            // Hot magenta-amber pulse
+            const t = (performance.now() / 120) % 1;
+            const hue = 300 + Math.sin(t * Math.PI * 2) * 40;
+            core = `hsl(${hue}, 100%, 78%)`;
+            glow = `hsla(${hue}, 100%, 60%,`;
+          } else if (odKind === "pierce") {
+            // Neon-green plasma
+            core = "#eaffea";
+            glow = "rgba(163,230,53,";
+          }
+        }
+        const g = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 14);
+        g.addColorStop(0, glow + "1)");
+        g.addColorStop(1, glow + "0)");
+        ctx.fillStyle = g; ctx.fillRect(b.x - 14, b.y - 14, 28, 28);
+        if (odActive && odKind === "laser") {
+          // Elongated beam trail for laser
+          ctx.fillStyle = core;
+          ctx.fillRect(b.x - 1.5, b.y - 14, 3, 22);
+          ctx.globalAlpha = 0.55;
+          ctx.fillStyle = `hsl(${(performance.now() / 4 + b.x) % 360}, 100%, 90%)`;
+          ctx.fillRect(b.x - 0.6, b.y - 20, 1.2, 32);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = core;
+          ctx.fillRect(b.x - 1.5, b.y - 6, 3, 12);
+        }
       }
       // ebullets
       for (const b of ebullets) {
