@@ -389,18 +389,30 @@ function ShipIcon({ ship, size = 28 }: { ship: ShipDef; size?: number }) {
   return <ShipBadge ship={ship} size={size} />;
 }
 
-function Leaderboard({ lb, onBack }: any) {
+function Leaderboard({ lb, globalLB, onBack }: any) {
+  const [tab, setTab] = useState<"global" | "local">("global");
+  const list = tab === "global" ? (globalLB ?? []) : lb;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col gap-4 px-6 py-12">
       <h2 className="font-display text-3xl font-black">CINDER <span className="text-gradient">TOURNAMENT</span></h2>
+      <div className="glass flex rounded-full p-1 text-[10px] uppercase tracking-[0.3em]">
+        <button
+          onClick={() => setTab("global")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "global" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >🌐 Global</button>
+        <button
+          onClick={() => setTab("local")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "local" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >⭑ This Device</button>
+      </div>
       <div className="glass flex-1 overflow-y-auto rounded-2xl p-4">
-        {lb.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
-        {lb.map((p: any, i: number) => (
+        {list.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
+        {list.map((p: any, i: number) => (
           <div key={i} className="flex items-center justify-between border-b border-border/40 py-3 text-sm last:border-0">
             <span className={`font-display text-xl font-black ${i === 0 ? "text-gradient" : i < 3 ? "text-accent" : "text-muted-foreground"}`}>
               {String(i + 1).padStart(2, "0")}
             </span>
-            <span className="flex-1 px-3 font-mono">{p.name}</span>
+            <span className="flex-1 px-3 font-mono truncate">{p.name}</span>
             <span className="text-xs text-muted-foreground">W{p.wave}</span>
             <span className="ml-3 font-mono">{p.score.toLocaleString()}</span>
           </div>
