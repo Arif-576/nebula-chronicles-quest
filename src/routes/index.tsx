@@ -738,6 +738,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     let bossWave = false;
 
     let score = 0, wave = (startLevel as number) || 1, credits = 0, spawnT = 0;
+    let runKills = 0, runBosses = 0;
     let enemiesToSpawn = difficulty(wave).waveCount, waveBreak = 0;
     let last = performance.now();
     let raf = 0;
@@ -820,9 +821,11 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
         const e = enemies[i];
         e.hp! -= 8 * upgrades.dmg;
         spawnExplosion(e.x, e.y, "#f0abfc", 14);
-        if (e.hp! <= 0) { score += 80; enemies.splice(i, 1); }
+        if (e.hp! <= 0) { score += 80; enemies.splice(i, 1); runKills++; }
       }
-      if (boss) { boss.hp -= 60 * upgrades.dmg; spawnExplosion(boss.x, boss.y, "#22d3ee", 40); }
+      if (boss) {
+        boss.hp -= 60 * upgrades.dmg; spawnExplosion(boss.x, boss.y, "#22d3ee", 40);
+      }
     };
     const shieldBurst = () => {
       if (ship.shieldCD > 0) return;
@@ -1069,6 +1072,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
           spawnExplosion(boss.x, boss.y, boss.accent, 60);
           score += 2000 + wave * 100;
           ship.bombs = Math.min(5, ship.bombs + 2);
+          runBosses++;
           // Boss drop: heal, bomb, and a weapon-overdrive pickup (only one
           // overdrive can be active at a time — picking refreshes/replaces).
           const odKinds = ["rapid", "pierce", "laser"] as const;
@@ -1098,6 +1102,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
             spawnExplosion(b.x, b.y, "#22d3ee", 4);
             if (e.hp! <= 0) {
               sfx.enemyKill();
+              runKills++;
               spawnExplosion(e.x, e.y, e.type === "tank" ? "#f0abfc" : "#a855f7", 22);
               const base = e.type === "tank" ? 220 : e.type === "fast" ? 80 : e.type === "weaver" ? 140 : e.type === "splitter" ? 180 : 100;
               combo++; comboT = 1600; comboBest = Math.max(comboBest, combo);
@@ -1176,7 +1181,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
         addShake(18, 600);
         spawnExplosion(ship.x, ship.y, "#f0abfc", 60);
         sfx.gameOver();
-        setTimeout(() => onEnd(Math.floor(score), wave, credits), 300);
+        setTimeout(() => onEnd(Math.floor(score), wave, credits, runKills, runBosses), 300);
       }
 
       // push hud (lightweight)
