@@ -14,6 +14,48 @@ export type Database = {
   }
   public: {
     Tables: {
+      daily_scores: {
+        Row: {
+          challenge_id: string
+          completed: boolean
+          created_at: string
+          day: string
+          id: string
+          name: string
+          score: number
+          ship: string | null
+          updated_at: string
+          user_id: string
+          wave: number
+        }
+        Insert: {
+          challenge_id: string
+          completed?: boolean
+          created_at?: string
+          day?: string
+          id?: string
+          name: string
+          score?: number
+          ship?: string | null
+          updated_at?: string
+          user_id: string
+          wave?: number
+        }
+        Update: {
+          challenge_id?: string
+          completed?: boolean
+          created_at?: string
+          day?: string
+          id?: string
+          name?: string
+          score?: number
+          ship?: string | null
+          updated_at?: string
+          user_id?: string
+          wave?: number
+        }
+        Relationships: []
+      }
       global_scores: {
         Row: {
           created_at: string

@@ -9,6 +9,7 @@ import { MAX_LEVEL, regionForLevel, difficulty, bossReward } from "@/game/region
 import { loadProgress, saveProgress, shipUpgrades, type Progress } from "@/lib/progress";
 import { ShipIcon as ShipBadge, hullPathPoints } from "@/game/ShipIcon";
 import { sfx, initAudio, isMuted, toggleMuted } from "@/lib/sfx";
+import { todayChallenge, runCompleted, loadDailyProgress, saveDailyProgress, progressValue, type DailyChallenge, type DailyProgress, utcDay } from "@/game/daily";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -51,6 +52,38 @@ async function fetchGlobalLB(): Promise<{ name: string; score: number; wave: num
 async function postGlobalScore(userId: string, name: string, score: number, wave: number, ship: string) {
   try {
     await supabase.from("global_scores").insert({ user_id: userId, name, score, wave, ship });
+  } catch { /* non-fatal */ }
+}
+
+// ---- Daily challenge leaderboard ----
+async function fetchDailyLB(): Promise<{ name: string; score: number; wave: number; ship?: string | null; completed?: boolean }[]> {
+  const { data, error } = await (supabase as any)
+    .from("daily_scores")
+    .select("name, score, wave, ship, completed")
+    .eq("day", utcDay())
+    .order("score", { ascending: false })
+    .limit(50);
+  if (error) return [];
+  return (data as any) ?? [];
+}
+async function upsertDailyScore(userId: string, name: string, score: number, wave: number, ship: string, ch: DailyChallenge, completed: boolean) {
+  try {
+    const day = utcDay();
+    // Read current best for today so we only overwrite on improvement.
+    const { data: cur } = await (supabase as any)
+      .from("daily_scores").select("score, completed").eq("user_id", userId).eq("day", day).maybeSingle();
+    if (!cur) {
+      await (supabase as any).from("daily_scores").insert({
+        user_id: userId, name, day, score, wave, ship, challenge_id: ch.id, completed,
+      });
+      return;
+    }
+    if (score > (cur.score ?? 0) || (completed && !cur.completed)) {
+      await (supabase as any).from("daily_scores").update({
+        name, score: Math.max(score, cur.score ?? 0), wave, ship,
+        challenge_id: ch.id, completed: completed || cur.completed,
+      }).eq("user_id", userId).eq("day", day);
+    }
   } catch { /* non-fatal */ }
 }
 
@@ -165,6 +198,9 @@ function GameApp() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [reward, setReward] = useState<{ diamonds: number; coins: number; kind: "mini" | "region"; level: number } | null>(null);
   const [globalLB, setGlobalLB] = useState<{ name: string; score: number; wave: number; ship?: string | null }[]>([]);
+  const [dailyLB, setDailyLB] = useState<{ name: string; score: number; wave: number; ship?: string | null; completed?: boolean }[]>([]);
+  const challenge = todayChallenge();
+  const [dailyProg, setDailyProg] = useState<DailyProgress | null>(null);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
@@ -175,7 +211,8 @@ function GameApp() {
         const meta = (u.user_metadata as any) || {};
         const display = (meta.username ?? u.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(u.id).then(setProgress);
+        loadProgress(u.id).then(setProgress).catch(() => {});
+        setDailyProg(loadDailyProgress(u.id));
       } else {
         setUserId(null); setProgress(null);
       }
@@ -190,7 +227,8 @@ function GameApp() {
         const meta = (s.user.user_metadata as any) || {};
         const display = (meta.username ?? s.user.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(s.user.id).then(setProgress);
+        loadProgress(s.user.id).then(setProgress).catch(() => {});
+        setDailyProg(loadDailyProgress(s.user.id));
       }
     }).catch(() => { settled = true; setAuthed(false); });
     // Failsafe: if getSession never resolves (e.g. missing env vars on host),
@@ -205,10 +243,24 @@ function GameApp() {
   useEffect(() => {
     if (screen === "leaderboard" || screen === "menu") {
       fetchGlobalLB().then(setGlobalLB);
+      fetchDailyLB().then(setDailyLB);
     }
   }, [screen]);
 
-  const onGameOver = useCallback(async (score: number, wave: number, credits: number) => {
+  // If signed in but progress hasn't loaded within 2.5s (network / RLS hiccup),
+  // fall back to empty defaults so the pilot still sees the menu.
+  useEffect(() => {
+    if (!authed || progress) return;
+    const t = setTimeout(() => {
+      setProgress((p) => p ?? ({
+        diamonds: 0, coins: 0, owned_ships: ["interceptor"], active_ship: "interceptor",
+        upgrades: {}, max_region: 1, max_level: 1, best_score: 0,
+      } as Progress));
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [authed, progress]);
+
+  const onGameOver = useCallback(async (score: number, wave: number, credits: number, runKills = 0, runBosses = 0) => {
     saveLB(name || "PILOT", score, wave);
     if (progress && userId) {
       const next: Progress = {
@@ -225,10 +277,41 @@ function GameApp() {
       });
       // Post to global leaderboard (fire-and-forget)
       postGlobalScore(userId, name || "PILOT", score, wave, progress.active_ship);
+      // Update daily challenge progress + leaderboard
+      const prevDP = dailyProg ?? loadDailyProgress(userId);
+      const nextDP: DailyProgress = {
+        ...prevDP,
+        kills: prevDP.kills + runKills,
+        bosses: prevDP.bosses + runBosses,
+        runs: prevDP.runs + 1,
+        bestScore: Math.max(prevDP.bestScore, score),
+        bestWave: Math.max(prevDP.bestWave, wave),
+      };
+      const done = runCompleted(challenge, { score: nextDP.bestScore, wave: nextDP.bestWave, bosses: nextDP.bosses, kills: nextDP.kills });
+      saveDailyProgress(userId, nextDP);
+      setDailyProg(nextDP);
+      upsertDailyScore(userId, name || "PILOT", score, wave, progress.active_ship, challenge, done);
+      fetchDailyLB().then(setDailyLB);
     }
     setHud((h) => ({ ...h, score, wave, credits }));
     setScreen("gameover");
-  }, [name, progress, userId]);
+  }, [name, progress, userId, dailyProg, challenge]);
+
+  const claimDaily = useCallback(async () => {
+    if (!progress || !userId || !dailyProg) return;
+    const done = runCompleted(challenge, { score: dailyProg.bestScore, wave: dailyProg.bestWave, bosses: dailyProg.bosses, kills: dailyProg.kills });
+    if (!done || dailyProg.claimed) return;
+    const next: Progress = {
+      ...progress,
+      diamonds: progress.diamonds + challenge.rewardDiamonds,
+      coins: progress.coins + challenge.rewardCoins,
+    };
+    setProgress(next);
+    const dp = { ...dailyProg, claimed: true };
+    saveDailyProgress(userId, dp); setDailyProg(dp);
+    sfx.reward();
+    await saveProgress(userId, { diamonds: next.diamonds, coins: next.coins });
+  }, [progress, userId, dailyProg, challenge]);
 
   const onBossKilled = useCallback((level: number) => {
     setReward({ ...bossReward(level), level });
@@ -264,6 +347,9 @@ function GameApp() {
           onPlay={() => { initAudio(); setScreen("play"); }}
           onLB={() => setScreen("leaderboard")}
           progress={progress}
+          challenge={challenge}
+          dailyProg={dailyProg}
+          onClaimDaily={claimDaily}
           onSignOut={async () => { await supabase.auth.signOut(); setAuthed(false); setProgress(null); }}
         />
       )}
@@ -283,7 +369,7 @@ function GameApp() {
         <GameOver hud={hud} onRetry={() => setScreen("play")} onMenu={() => setScreen("menu")} />
       )}
       {authed && screen === "leaderboard" && (
-        <Leaderboard lb={lb} globalLB={globalLB} onBack={() => setScreen("menu")} />
+        <Leaderboard lb={lb} globalLB={globalLB} dailyLB={dailyLB} challenge={challenge} onBack={() => setScreen("menu")} />
       )}
       {reward && (
         <RewardBox reward={reward} onClaim={claimReward} />
@@ -300,12 +386,17 @@ function BackgroundFX() {
   );
 }
 
-function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
+function Menu({ name, setName, onPlay, onLB, progress, challenge, dailyProg, onClaimDaily, onSignOut }: any) {
   const p: Progress = progress;
   const ship = SHIP_BY_ID[p.active_ship as ShipId] ?? SHIPS[0];
   const region = regionForLevel(p.max_level);
   const nextLevel = Math.min(MAX_LEVEL, p.max_level);
   const infinity = p.max_level > MAX_LEVEL;
+  const ch: DailyChallenge | undefined = challenge;
+  const dp: DailyProgress | undefined = dailyProg;
+  const dpVal = ch && dp ? progressValue(ch, dp) : 0;
+  const done = ch && dp ? dpVal >= ch.target : false;
+  const claimed = dp?.claimed;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col items-center gap-5 overflow-y-auto px-6 py-8 text-center">
       <Logo size={76} />
@@ -373,6 +464,32 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
         ✦ Leaderboard
       </button>
 
+      {ch && (
+        <div className="glass w-full rounded-2xl p-3 text-left neon-glow">
+          <div className="flex items-center justify-between">
+            <div className="text-[10px] uppercase tracking-[0.3em] text-fuchsia-300">◈ Daily Challenge</div>
+            <div className="text-[9px] uppercase tracking-widest text-muted-foreground">Resets 00:00 UTC</div>
+          </div>
+          <div className="mt-1 font-display text-sm font-black">{ch.title}</div>
+          <div className="text-[11px] text-muted-foreground">{ch.desc}</div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+            <div className="h-full bg-gradient-to-r from-fuchsia-500 to-cyan-400" style={{ width: `${Math.min(100, (dpVal / ch.target) * 100)}%` }} />
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+            <span>{dpVal.toLocaleString()} / {ch.target.toLocaleString()}</span>
+            <span>💎 {ch.rewardDiamonds} · ◈ {ch.rewardCoins}</span>
+          </div>
+          {done && !claimed && (
+            <button onClick={onClaimDaily} className="mt-2 w-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-background active:scale-95">
+              ✦ Claim Reward
+            </button>
+          )}
+          {done && claimed && (
+            <div className="mt-2 text-center text-[10px] uppercase tracking-widest text-accent">✓ Complete · Rewards Claimed</div>
+          )}
+        </div>
+      )}
+
       <p className="text-[9px] uppercase tracking-widest text-muted-foreground">
         WASD/Arrows · Space fire · E shield · Q nova bomb · Mobile: drag + buttons
       </p>
@@ -389,13 +506,23 @@ function ShipIcon({ ship, size = 28 }: { ship: ShipDef; size?: number }) {
   return <ShipBadge ship={ship} size={size} />;
 }
 
-function Leaderboard({ lb, globalLB, onBack }: any) {
-  const [tab, setTab] = useState<"global" | "local">("global");
-  const list = tab === "global" ? (globalLB ?? []) : lb;
+function Leaderboard({ lb, globalLB, dailyLB, challenge, onBack }: any) {
+  const [tab, setTab] = useState<"daily" | "global" | "local">("daily");
+  const list = tab === "daily" ? (dailyLB ?? []) : tab === "global" ? (globalLB ?? []) : lb;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col gap-4 px-6 py-12">
       <h2 className="font-display text-3xl font-black">CINDER <span className="text-gradient">TOURNAMENT</span></h2>
+      {tab === "daily" && challenge && (
+        <div className="glass rounded-2xl p-3 text-left">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-fuchsia-300">Today · {challenge.title}</div>
+          <div className="text-[11px] text-muted-foreground">{challenge.desc}</div>
+        </div>
+      )}
       <div className="glass flex rounded-full p-1 text-[10px] uppercase tracking-[0.3em]">
+        <button
+          onClick={() => setTab("daily")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "daily" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >◈ Daily</button>
         <button
           onClick={() => setTab("global")}
           className={`flex-1 rounded-full py-2 transition ${tab === "global" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
@@ -403,7 +530,7 @@ function Leaderboard({ lb, globalLB, onBack }: any) {
         <button
           onClick={() => setTab("local")}
           className={`flex-1 rounded-full py-2 transition ${tab === "local" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
-        >⭑ This Device</button>
+        >⭑ Device</button>
       </div>
       <div className="glass flex-1 overflow-y-auto rounded-2xl p-4">
         {list.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
@@ -413,6 +540,7 @@ function Leaderboard({ lb, globalLB, onBack }: any) {
               {String(i + 1).padStart(2, "0")}
             </span>
             <span className="flex-1 px-3 font-mono truncate">{p.name}</span>
+            {tab === "daily" && p.completed && <span className="mr-2 text-[10px] uppercase tracking-widest text-fuchsia-300">✓</span>}
             <span className="text-xs text-muted-foreground">W{p.wave}</span>
             <span className="ml-3 font-mono">{p.score.toLocaleString()}</span>
           </div>
@@ -610,6 +738,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
     let bossWave = false;
 
     let score = 0, wave = (startLevel as number) || 1, credits = 0, spawnT = 0;
+    let runKills = 0, runBosses = 0;
     let enemiesToSpawn = difficulty(wave).waveCount, waveBreak = 0;
     let last = performance.now();
     let raf = 0;
@@ -692,9 +821,11 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
         const e = enemies[i];
         e.hp! -= 8 * upgrades.dmg;
         spawnExplosion(e.x, e.y, "#f0abfc", 14);
-        if (e.hp! <= 0) { score += 80; enemies.splice(i, 1); }
+        if (e.hp! <= 0) { score += 80; enemies.splice(i, 1); runKills++; }
       }
-      if (boss) { boss.hp -= 60 * upgrades.dmg; spawnExplosion(boss.x, boss.y, "#22d3ee", 40); }
+      if (boss) {
+        boss.hp -= 60 * upgrades.dmg; spawnExplosion(boss.x, boss.y, "#22d3ee", 40);
+      }
     };
     const shieldBurst = () => {
       if (ship.shieldCD > 0) return;
@@ -941,6 +1072,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
           spawnExplosion(boss.x, boss.y, boss.accent, 60);
           score += 2000 + wave * 100;
           ship.bombs = Math.min(5, ship.bombs + 2);
+          runBosses++;
           // Boss drop: heal, bomb, and a weapon-overdrive pickup (only one
           // overdrive can be active at a time — picking refreshes/replaces).
           const odKinds = ["rapid", "pierce", "laser"] as const;
@@ -970,6 +1102,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
             spawnExplosion(b.x, b.y, "#22d3ee", 4);
             if (e.hp! <= 0) {
               sfx.enemyKill();
+              runKills++;
               spawnExplosion(e.x, e.y, e.type === "tank" ? "#f0abfc" : "#a855f7", 22);
               const base = e.type === "tank" ? 220 : e.type === "fast" ? 80 : e.type === "weaver" ? 140 : e.type === "splitter" ? 180 : 100;
               combo++; comboT = 1600; comboBest = Math.max(comboBest, combo);
@@ -1048,7 +1181,7 @@ function Game({ progress, ship: shipDef, onHud, onEnd, onQuit, onBossKilled, sta
         addShake(18, 600);
         spawnExplosion(ship.x, ship.y, "#f0abfc", 60);
         sfx.gameOver();
-        setTimeout(() => onEnd(Math.floor(score), wave, credits), 300);
+        setTimeout(() => onEnd(Math.floor(score), wave, credits, runKills, runBosses), 300);
       }
 
       // push hud (lightweight)
