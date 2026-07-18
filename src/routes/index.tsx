@@ -9,6 +9,7 @@ import { MAX_LEVEL, regionForLevel, difficulty, bossReward } from "@/game/region
 import { loadProgress, saveProgress, shipUpgrades, type Progress } from "@/lib/progress";
 import { ShipIcon as ShipBadge, hullPathPoints } from "@/game/ShipIcon";
 import { sfx, initAudio, isMuted, toggleMuted } from "@/lib/sfx";
+import { todayChallenge, runCompleted, loadDailyProgress, saveDailyProgress, progressValue, type DailyChallenge, type DailyProgress, utcDay } from "@/game/daily";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -51,6 +52,38 @@ async function fetchGlobalLB(): Promise<{ name: string; score: number; wave: num
 async function postGlobalScore(userId: string, name: string, score: number, wave: number, ship: string) {
   try {
     await supabase.from("global_scores").insert({ user_id: userId, name, score, wave, ship });
+  } catch { /* non-fatal */ }
+}
+
+// ---- Daily challenge leaderboard ----
+async function fetchDailyLB(): Promise<{ name: string; score: number; wave: number; ship?: string | null; completed?: boolean }[]> {
+  const { data, error } = await (supabase as any)
+    .from("daily_scores")
+    .select("name, score, wave, ship, completed")
+    .eq("day", utcDay())
+    .order("score", { ascending: false })
+    .limit(50);
+  if (error) return [];
+  return (data as any) ?? [];
+}
+async function upsertDailyScore(userId: string, name: string, score: number, wave: number, ship: string, ch: DailyChallenge, completed: boolean) {
+  try {
+    const day = utcDay();
+    // Read current best for today so we only overwrite on improvement.
+    const { data: cur } = await (supabase as any)
+      .from("daily_scores").select("score, completed").eq("user_id", userId).eq("day", day).maybeSingle();
+    if (!cur) {
+      await (supabase as any).from("daily_scores").insert({
+        user_id: userId, name, day, score, wave, ship, challenge_id: ch.id, completed,
+      });
+      return;
+    }
+    if (score > (cur.score ?? 0) || (completed && !cur.completed)) {
+      await (supabase as any).from("daily_scores").update({
+        name, score: Math.max(score, cur.score ?? 0), wave, ship,
+        challenge_id: ch.id, completed: completed || cur.completed,
+      }).eq("user_id", userId).eq("day", day);
+    }
   } catch { /* non-fatal */ }
 }
 
