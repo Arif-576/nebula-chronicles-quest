@@ -386,12 +386,17 @@ function BackgroundFX() {
   );
 }
 
-function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
+function Menu({ name, setName, onPlay, onLB, progress, challenge, dailyProg, onClaimDaily, onSignOut }: any) {
   const p: Progress = progress;
   const ship = SHIP_BY_ID[p.active_ship as ShipId] ?? SHIPS[0];
   const region = regionForLevel(p.max_level);
   const nextLevel = Math.min(MAX_LEVEL, p.max_level);
   const infinity = p.max_level > MAX_LEVEL;
+  const ch: DailyChallenge | undefined = challenge;
+  const dp: DailyProgress | undefined = dailyProg;
+  const dpVal = ch && dp ? progressValue(ch, dp) : 0;
+  const done = ch && dp ? dpVal >= ch.target : false;
+  const claimed = dp?.claimed;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col items-center gap-5 overflow-y-auto px-6 py-8 text-center">
       <Logo size={76} />
@@ -459,6 +464,32 @@ function Menu({ name, setName, onPlay, onLB, progress, onSignOut }: any) {
         ✦ Leaderboard
       </button>
 
+      {ch && (
+        <div className="glass w-full rounded-2xl p-3 text-left neon-glow">
+          <div className="flex items-center justify-between">
+            <div className="text-[10px] uppercase tracking-[0.3em] text-fuchsia-300">◈ Daily Challenge</div>
+            <div className="text-[9px] uppercase tracking-widest text-muted-foreground">Resets 00:00 UTC</div>
+          </div>
+          <div className="mt-1 font-display text-sm font-black">{ch.title}</div>
+          <div className="text-[11px] text-muted-foreground">{ch.desc}</div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-secondary">
+            <div className="h-full bg-gradient-to-r from-fuchsia-500 to-cyan-400" style={{ width: `${Math.min(100, (dpVal / ch.target) * 100)}%` }} />
+          </div>
+          <div className="mt-1 flex items-center justify-between text-[10px] uppercase tracking-widest text-muted-foreground">
+            <span>{dpVal.toLocaleString()} / {ch.target.toLocaleString()}</span>
+            <span>💎 {ch.rewardDiamonds} · ◈ {ch.rewardCoins}</span>
+          </div>
+          {done && !claimed && (
+            <button onClick={onClaimDaily} className="mt-2 w-full rounded-full bg-gradient-to-r from-fuchsia-500 to-cyan-400 px-4 py-2 text-[11px] font-bold uppercase tracking-widest text-background active:scale-95">
+              ✦ Claim Reward
+            </button>
+          )}
+          {done && claimed && (
+            <div className="mt-2 text-center text-[10px] uppercase tracking-widest text-accent">✓ Complete · Rewards Claimed</div>
+          )}
+        </div>
+      )}
+
       <p className="text-[9px] uppercase tracking-widest text-muted-foreground">
         WASD/Arrows · Space fire · E shield · Q nova bomb · Mobile: drag + buttons
       </p>
@@ -475,13 +506,23 @@ function ShipIcon({ ship, size = 28 }: { ship: ShipDef; size?: number }) {
   return <ShipBadge ship={ship} size={size} />;
 }
 
-function Leaderboard({ lb, globalLB, onBack }: any) {
-  const [tab, setTab] = useState<"global" | "local">("global");
-  const list = tab === "global" ? (globalLB ?? []) : lb;
+function Leaderboard({ lb, globalLB, dailyLB, challenge, onBack }: any) {
+  const [tab, setTab] = useState<"daily" | "global" | "local">("daily");
+  const list = tab === "daily" ? (dailyLB ?? []) : tab === "global" ? (globalLB ?? []) : lb;
   return (
     <div className="relative z-10 mx-auto flex h-full max-w-md flex-col gap-4 px-6 py-12">
       <h2 className="font-display text-3xl font-black">CINDER <span className="text-gradient">TOURNAMENT</span></h2>
+      {tab === "daily" && challenge && (
+        <div className="glass rounded-2xl p-3 text-left">
+          <div className="text-[10px] uppercase tracking-[0.3em] text-fuchsia-300">Today · {challenge.title}</div>
+          <div className="text-[11px] text-muted-foreground">{challenge.desc}</div>
+        </div>
+      )}
       <div className="glass flex rounded-full p-1 text-[10px] uppercase tracking-[0.3em]">
+        <button
+          onClick={() => setTab("daily")}
+          className={`flex-1 rounded-full py-2 transition ${tab === "daily" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
+        >◈ Daily</button>
         <button
           onClick={() => setTab("global")}
           className={`flex-1 rounded-full py-2 transition ${tab === "global" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
@@ -489,7 +530,7 @@ function Leaderboard({ lb, globalLB, onBack }: any) {
         <button
           onClick={() => setTab("local")}
           className={`flex-1 rounded-full py-2 transition ${tab === "local" ? "bg-gradient-to-r from-fuchsia-500 to-cyan-400 text-background font-bold" : "text-muted-foreground"}`}
-        >⭑ This Device</button>
+        >⭑ Device</button>
       </div>
       <div className="glass flex-1 overflow-y-auto rounded-2xl p-4">
         {list.length === 0 && <p className="py-12 text-center text-sm text-muted-foreground">No runs yet. Be the first.</p>}
@@ -499,6 +540,7 @@ function Leaderboard({ lb, globalLB, onBack }: any) {
               {String(i + 1).padStart(2, "0")}
             </span>
             <span className="flex-1 px-3 font-mono truncate">{p.name}</span>
+            {tab === "daily" && p.completed && <span className="mr-2 text-[10px] uppercase tracking-widest text-fuchsia-300">✓</span>}
             <span className="text-xs text-muted-foreground">W{p.wave}</span>
             <span className="ml-3 font-mono">{p.score.toLocaleString()}</span>
           </div>
