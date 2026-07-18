@@ -198,6 +198,9 @@ function GameApp() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [reward, setReward] = useState<{ diamonds: number; coins: number; kind: "mini" | "region"; level: number } | null>(null);
   const [globalLB, setGlobalLB] = useState<{ name: string; score: number; wave: number; ship?: string | null }[]>([]);
+  const [dailyLB, setDailyLB] = useState<{ name: string; score: number; wave: number; ship?: string | null; completed?: boolean }[]>([]);
+  const challenge = todayChallenge();
+  const [dailyProg, setDailyProg] = useState<DailyProgress | null>(null);
 
   useEffect(() => {
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
@@ -208,7 +211,8 @@ function GameApp() {
         const meta = (u.user_metadata as any) || {};
         const display = (meta.username ?? u.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(u.id).then(setProgress);
+        loadProgress(u.id).then(setProgress).catch(() => {});
+        setDailyProg(loadDailyProgress(u.id));
       } else {
         setUserId(null); setProgress(null);
       }
@@ -223,7 +227,8 @@ function GameApp() {
         const meta = (s.user.user_metadata as any) || {};
         const display = (meta.username ?? s.user.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(s.user.id).then(setProgress);
+        loadProgress(s.user.id).then(setProgress).catch(() => {});
+        setDailyProg(loadDailyProgress(s.user.id));
       }
     }).catch(() => { settled = true; setAuthed(false); });
     // Failsafe: if getSession never resolves (e.g. missing env vars on host),
@@ -238,10 +243,24 @@ function GameApp() {
   useEffect(() => {
     if (screen === "leaderboard" || screen === "menu") {
       fetchGlobalLB().then(setGlobalLB);
+      fetchDailyLB().then(setDailyLB);
     }
   }, [screen]);
 
-  const onGameOver = useCallback(async (score: number, wave: number, credits: number) => {
+  // If signed in but progress hasn't loaded within 2.5s (network / RLS hiccup),
+  // fall back to empty defaults so the pilot still sees the menu.
+  useEffect(() => {
+    if (!authed || progress) return;
+    const t = setTimeout(() => {
+      setProgress((p) => p ?? ({
+        diamonds: 0, coins: 0, owned_ships: ["interceptor"], active_ship: "interceptor",
+        upgrades: {}, max_region: 1, max_level: 1, best_score: 0,
+      } as Progress));
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [authed, progress]);
+
+  const onGameOver = useCallback(async (score: number, wave: number, credits: number, runKills = 0, runBosses = 0) => {
     saveLB(name || "PILOT", score, wave);
     if (progress && userId) {
       const next: Progress = {
@@ -258,10 +277,41 @@ function GameApp() {
       });
       // Post to global leaderboard (fire-and-forget)
       postGlobalScore(userId, name || "PILOT", score, wave, progress.active_ship);
+      // Update daily challenge progress + leaderboard
+      const prevDP = dailyProg ?? loadDailyProgress(userId);
+      const nextDP: DailyProgress = {
+        ...prevDP,
+        kills: prevDP.kills + runKills,
+        bosses: prevDP.bosses + runBosses,
+        runs: prevDP.runs + 1,
+        bestScore: Math.max(prevDP.bestScore, score),
+        bestWave: Math.max(prevDP.bestWave, wave),
+      };
+      const done = runCompleted(challenge, { score: nextDP.bestScore, wave: nextDP.bestWave, bosses: nextDP.bosses, kills: nextDP.kills });
+      saveDailyProgress(userId, nextDP);
+      setDailyProg(nextDP);
+      upsertDailyScore(userId, name || "PILOT", score, wave, progress.active_ship, challenge, done);
+      fetchDailyLB().then(setDailyLB);
     }
     setHud((h) => ({ ...h, score, wave, credits }));
     setScreen("gameover");
-  }, [name, progress, userId]);
+  }, [name, progress, userId, dailyProg, challenge]);
+
+  const claimDaily = useCallback(async () => {
+    if (!progress || !userId || !dailyProg) return;
+    const done = runCompleted(challenge, { score: dailyProg.bestScore, wave: dailyProg.bestWave, bosses: dailyProg.bosses, kills: dailyProg.kills });
+    if (!done || dailyProg.claimed) return;
+    const next: Progress = {
+      ...progress,
+      diamonds: progress.diamonds + challenge.rewardDiamonds,
+      coins: progress.coins + challenge.rewardCoins,
+    };
+    setProgress(next);
+    const dp = { ...dailyProg, claimed: true };
+    saveDailyProgress(userId, dp); setDailyProg(dp);
+    sfx.reward();
+    await saveProgress(userId, { diamonds: next.diamonds, coins: next.coins });
+  }, [progress, userId, dailyProg, challenge]);
 
   const onBossKilled = useCallback((level: number) => {
     setReward({ ...bossReward(level), level });
@@ -297,6 +347,9 @@ function GameApp() {
           onPlay={() => { initAudio(); setScreen("play"); }}
           onLB={() => setScreen("leaderboard")}
           progress={progress}
+          challenge={challenge}
+          dailyProg={dailyProg}
+          onClaimDaily={claimDaily}
           onSignOut={async () => { await supabase.auth.signOut(); setAuthed(false); setProgress(null); }}
         />
       )}
@@ -316,7 +369,7 @@ function GameApp() {
         <GameOver hud={hud} onRetry={() => setScreen("play")} onMenu={() => setScreen("menu")} />
       )}
       {authed && screen === "leaderboard" && (
-        <Leaderboard lb={lb} globalLB={globalLB} onBack={() => setScreen("menu")} />
+        <Leaderboard lb={lb} globalLB={globalLB} dailyLB={dailyLB} challenge={challenge} onBack={() => setScreen("menu")} />
       )}
       {reward && (
         <RewardBox reward={reward} onClaim={claimReward} />
