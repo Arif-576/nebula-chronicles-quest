@@ -203,15 +203,19 @@ function GameApp() {
   const [dailyProg, setDailyProg] = useState<DailyProgress | null>(null);
 
   useEffect(() => {
+    const fallbackProgress: Progress = {
+      diamonds: 0, coins: 0, owned_ships: ["interceptor"], active_ship: "interceptor",
+      upgrades: {}, max_region: 1, max_level: 1, best_score: 0,
+    };
     const { data: sub } = supabase.auth.onAuthStateChange((_e, session) => {
       setAuthed(!!session);
       const u = session?.user;
       if (u) {
         setUserId(u.id);
         const meta = (u.user_metadata as any) || {};
-        const display = (meta.username ?? u.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
+        const display = (meta.username ?? meta.full_name ?? u.email?.split("@")[0] ?? "PILOT").toString().toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(u.id).then(setProgress).catch(() => {});
+        loadProgress(u.id).then(setProgress).catch(() => setProgress(fallbackProgress));
         setDailyProg(loadDailyProgress(u.id));
       } else {
         setUserId(null); setProgress(null);
@@ -225,9 +229,9 @@ function GameApp() {
       if (s?.user) {
         setUserId(s.user.id);
         const meta = (s.user.user_metadata as any) || {};
-        const display = (meta.username ?? s.user.email?.split("@")[0] ?? "PILOT").toUpperCase().slice(0, 10);
+        const display = (meta.username ?? meta.full_name ?? s.user.email?.split("@")[0] ?? "PILOT").toString().toUpperCase().slice(0, 10);
         setName(display);
-        loadProgress(s.user.id).then(setProgress).catch(() => {});
+        loadProgress(s.user.id).then(setProgress).catch(() => setProgress(fallbackProgress));
         setDailyProg(loadDailyProgress(s.user.id));
       }
     }).catch(() => { settled = true; setAuthed(false); });
@@ -333,13 +337,26 @@ function GameApp() {
   return (
     <div className="relative h-[100dvh] w-full overflow-hidden bg-background text-foreground">
       <BackgroundFX />
-      {authed === null && (
+      {(authed === null || (authed && !progress)) && (
         <div className="absolute inset-0 z-30 grid place-items-center">
           <div className="text-[10px] uppercase tracking-[0.4em] text-muted-foreground">Connecting…</div>
         </div>
       )}
       {authed === false && (
-        <AuthScreen onAuthed={(u) => { setName(u); setAuthed(true); }} />
+        <AuthScreen
+          onAuthed={(u) => {
+            setName(u);
+            setAuthed(true);
+            supabase.auth.getSession().then(({ data }) => {
+              const user = data.session?.user;
+              if (user) {
+                setUserId(user.id);
+                loadProgress(user.id).then(setProgress).catch(() => {});
+                setDailyProg(loadDailyProgress(user.id));
+              }
+            }).catch(() => {});
+          }}
+        />
       )}
       {authed && progress && screen === "menu" && (
         <Menu
